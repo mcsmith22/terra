@@ -1,121 +1,154 @@
-let selectedCoordinates = ""; // Global or higher scope variable to store coordinates
+// script.js — uses browser geolocation, vibe-aware prompt, expanded durations
 
-function initAutocomplete() {
-  var input = document.getElementById("autocomplete");
-  var autocomplete = new google.maps.places.Autocomplete(input);
+let selectedCoordinates = ""; // "lat,lon" once geolocation succeeds
 
-  autocomplete.addListener("place_changed", function () {
-    var place = autocomplete.getPlace();
-    if (place.geometry) {
-      // Extract the latitude and longitude from the selected place
-      var lat = place.geometry.location.lat();
-      var lon = place.geometry.location.lng();
-      selectedCoordinates = `${lat},${lon}`; // Store the coordinates in a format suitable for your prompt
-    }
-  });
+function setStatus(id, msg, visible = true) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.textContent = msg || "";
+  el.style.visibility = visible ? "visible" : "hidden";
+  el.style.opacity = visible ? "1" : "0";
+  if (id === "routeMessage") {
+    el.style.display = visible ? "block" : "none";
+  }
 }
 
-document.querySelectorAll(".custom-option").forEach((option) => {
-  option.addEventListener("click", function () {
-    if (!this.classList.contains("selected")) {
-      this.parentNode
-        .querySelector(".custom-option.selected")
-        .classList.remove("selected");
-      this.classList.add("selected");
-      this.closest(".custom-select").querySelector(
-        ".custom-select__trigger span"
-      ).textContent = this.textContent;
-    }
-  });
+function setInlineStatus(msg) {
+  const el = document.getElementById("locStatus");
+  if (!el) return;
+  el.textContent = msg;
+}
+
+// Map minutes → # of stops (tweak as you like; more time ⇒ more stops)
+function stopsForDuration(minutes) {
+  const m = Number(minutes);
+  if (m <= 5) return 5;
+  if (m <= 10) return 6;
+  if (m <= 15) return 7;
+  if (m <= 30) return 8;
+  if (m <= 45) return 9;
+  if (m <= 60) return 10;
+  if (m <= 75) return 11;
+  if (m <= 90) return 12;
+  // 120 minutes (or anything above)
+  return 14;
+}
+
+// Get location on load
+window.addEventListener("DOMContentLoaded", () => {
+  setInlineStatus("Detecting your location…");
+
+  if (!("geolocation" in navigator)) {
+    setInlineStatus("Geolocation not supported by your browser. Please enable it or try a different browser.");
+    return;
+  }
+
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      const lat = pos.coords.latitude;
+      const lon = pos.coords.longitude;
+      selectedCoordinates = `${lat},${lon}`;
+      setInlineStatus(`Using your current location: ${lat.toFixed(5)}, ${lon.toFixed(5)}`);
+    },
+    (err) => {
+      console.warn("Geolocation failed:", err);
+      setInlineStatus("Couldn't get your location. Check site permissions (Location) and reload.");
+    },
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+  );
 });
 
 document.addEventListener("DOMContentLoaded", function () {
   const form = document.getElementById("address-form");
   const warningMessageDiv = document.getElementById("warningMessage");
+  const routeMsg = document.getElementById("routeMessage");
+  const btn = document.querySelector(".btn");
+  const timeSelection = document.getElementById("time-selection");
+  const vibeInput = document.getElementById("vibe-input");
 
   form.addEventListener("submit", async function (event) {
-    event.preventDefault(); // Prevent the default form submission behavior
+    event.preventDefault();
 
-    const addressInput = document.getElementById("autocomplete");
-    const timeSelection = document.getElementById("time-selection");
+    const time = timeSelection?.value;
+    const vibe = (vibeInput?.value || "").trim();
 
-    const address = addressInput.value.trim();
-    const time = timeSelection.value;
-
-    if (!address || time === "default") {
-      warningMessageDiv.textContent =
-        "Enter address and duration before submitting";
-      warningMessageDiv.style.visibility = "visible";
-      warningMessageDiv.style.opacity = "1";
-      return; // Stop further execution if validation fails
-    } else {
-      warningMessageDiv.style.visibility = "hidden";
-      warningMessageDiv.style.opacity = "0";
+    // Validation
+    if (!time || time === "default") {
+      setStatus("warningMessage", "Please choose a duration.");
+      return;
     }
-
-    // Hide form elements
-    addressInput.style.display = "none";
-    timeSelection.style.display = "none";
-    document.querySelector(".btn").style.display = "none";
-    document.getElementById("routeMessage").style.display = "block";
-
-    // Your existing code to hide form elements and display route message...
-    document.getElementById("autocomplete").style.display = "none";
-    document.getElementById("time-selection").style.display = "none";
-    document.querySelector(".btn").style.display = "none";
-    document.getElementById("routeMessage").style.display = "block";
-
-    // Determine the number of stops based on the selected time
-    let stops;
-    switch (time) {
-      case "5":
-        stops = 5;
-        break;
-      case "10":
-        stops = 6;
-        break;
-      case "30":
-        stops = 8;
-        break;
-      case "60":
-        stops = 10;
-        break;
-      default:
-        stops = 5; // Default to 5 stops if none of the specified times match
+    if (!selectedCoordinates) {
+      setStatus("warningMessage", "Still waiting on your location… allow Location or reload the page.");
+      return;
     }
+    setStatus("warningMessage", "", false);
 
-    const prompt = `Generate a ${time} walking trail starting from ${selectedCoordinates} including ${stops} stops that ends again at the starting point. Format the route by listing only the GPS coordinates, no additional text. Include the GPS coordinate of the start point at the beginning and end of the list. Label them "start point: ", "checkpoint 1: ", "checkpoint 2 ", etc. followed by "end point: ".`;
+    // Hide UI while generating
+    if (timeSelection) timeSelection.disabled = true;
+    if (vibeInput) vibeInput.disabled = true;
+    if (btn) btn.disabled = true;
+    setStatus("routeMessage", "GENERATING ROUTE...", true);
+
+    // # of stops from duration
+    const stops = stopsForDuration(time);
+
+    // Build a vibe-aware prompt
+    // The vibe hint is optional—only added if user typed something.
+    const vibeLine = vibe
+      ? `\nPrioritize the following vibe: "${vibe}". Prefer paths/POIs consistent with this vibe where possible.`
+      : "";
+
+    const prompt =
+      `Generate a ${time} minute walking trail starting from ${selectedCoordinates} including ${stops} stops that ends again at the starting point.` +
+      `${vibeLine}\n` +
+      `Format the route by listing only the GPS coordinates, no additional text. ` +
+      `Include the GPS coordinate of the start point at the beginning and end of the list. ` +
+      `Label them "start point: ", "checkpoint 1: ", "checkpoint 2 ", etc., followed by "end point: ".`;
 
     try {
       const response = await fetch("http://localhost:3000/generate-trail", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ prompt: prompt }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt }),
       });
 
       if (!response.ok) {
-        throw new Error("Network response was not ok");
+        const errText = await response.text().catch(() => "");
+        throw new Error(`Network response was not ok (${response.status}) ${errText}`);
       }
 
       const data = await response.json();
-      const formattedResponse = data.choices[0].message.content; // Assuming this is your response structure
+      const formattedResponse =
+        data?.choices?.[0]?.message?.content ??
+        data?.message?.content ??
+        "";
 
-      console.log(formattedResponse);
+      if (!formattedResponse) {
+        throw new Error("Empty response from model.");
+      }
 
-      // Use the parsing function right after getting the response
-      const { startLat, startLon, stopLats, stopLons } =
-        parseCoordinatesFromResponse(formattedResponse);
+      // Parse labeled coordinates
+      const parsed = parseCoordinatesFromResponse(formattedResponse);
+      if (!parsed) throw new Error("Failed to parse coordinates from the AI response.");
 
-      // Append startLat and startLon to the end of stopLats and stopLons arrays respectively
-      stopLats.push(startLat);
-      stopLons.push(startLon);
+      let { startLat, startLon, stopLats, stopLons } = parsed;
 
-      // Now use these variables to construct your configContent
+      // Ensure loop by appending start to end (if not already closed)
+      const lastLat = stopLats[stopLats.length - 1];
+      const lastLon = stopLons[stopLons.length - 1];
+      const isClosed =
+        typeof lastLat === "number" &&
+        typeof lastLon === "number" &&
+        Math.abs(lastLat - startLat) < 1e-6 &&
+        Math.abs(lastLon - startLon) < 1e-6;
+
+      if (!isClosed) {
+        stopLats.push(startLat);
+        stopLons.push(startLon);
+      }
+
+      // Build config.h content
       const formatArray = (arr) => arr.join(", ");
-      // Assuming configContent is generated with potential unwanted indentation
-      // Directly create configContent without leading spaces, using template literals properly
       const configContent = [
         "// config.h",
         "#ifndef CONFIG_H",
@@ -127,81 +160,71 @@ document.addEventListener("DOMContentLoaded", function () {
         `const double stopLats[] = { ${formatArray(stopLats)} };`,
         `const double stopLons[] = { ${formatArray(stopLons)} };`,
         "",
-        `const int numberOfStops = ${stopLats.length};`, // Since stopLats now includes the starting point again, no need to adjust the count
+        `const int numberOfStops = ${stopLats.length};`,
         "",
         "#endif",
-      ].join("\n"); // Join array elements with newline character to ensure line breaks
+      ].join("\n");
 
-      console.log(configContent);
-
-      // Convert the configContent string into a Blob
+      // Create downloadable file
       const blob = new Blob([configContent], { type: "text/plain" });
-
-      // Generate a URL for the Blob
       const fileUrl = URL.createObjectURL(blob);
 
-      // Create a download button if it doesn't already exist
+      // Create or update the download button
       let downloadBtn = document.getElementById("download-btn");
       if (!downloadBtn) {
         downloadBtn = document.createElement("a");
         downloadBtn.id = "download-btn";
-        downloadBtn.textContent = "DOWNLOAD TRAIL FILE"; // Button text
-        downloadBtn.className = "btn"; // Reuse your button styles
-        // document.body.appendChild(downloadBtn); // Adjust where you want the button to be appended
-        document.getElementById("content").appendChild(downloadBtn);
+        downloadBtn.textContent = "DOWNLOAD TRAIL FILE";
+        downloadBtn.className = "btn";
+        (document.getElementById("content") || document.body).appendChild(downloadBtn);
       }
-
-      // Set attributes for downloading
       downloadBtn.setAttribute("href", fileUrl);
-      downloadBtn.setAttribute("download", "config.h"); // Name of the file to be downloaded
+      downloadBtn.setAttribute("download", "config.h");
 
-      // Hide the generating message and show the download button
-      document.getElementById("routeMessage").style.display = "none";
-      downloadBtn.style.display = "block";
+      // Show download
+      setStatus("routeMessage", "", false);
+      downloadBtn.style.display = "flex";
     } catch (error) {
       console.error("Error:", error);
-      // Handle the error...
+      setStatus("routeMessage", "", false);
+      setStatus("warningMessage", `Error generating route: ${error.message || error}`, true);
+    } finally {
+      // Re-enable inputs
+      if (timeSelection) timeSelection.disabled = false;
+      if (vibeInput) vibeInput.disabled = false;
+      if (btn) btn.disabled = false;
     }
   });
 });
 
+// --- Parsing helper (labels: start point / checkpoint N / end point) ---
 function parseCoordinatesFromResponse(formattedResponse) {
-  // Make the regex case-insensitive with the 'i' flag
-  const regex =
-    /(?:start point|checkpoint \d+|end point):\s*([+-]?\d+\.\d+),\s*([+-]?\d+\.\d+)/gi;
+  const regex = /(?:start point|checkpoint \d+|end point):\s*([+-]?\d+\.\d+),\s*([+-]?\d+\.\d+)/gi;
+
   let match;
-  const startLatLon = [];
+  const startEnd = [];
   const stopLats = [];
   const stopLons = [];
 
-  while ((match = regex.exec(formattedResponse.toLowerCase())) !== null) {
-    // Convert to lowercase for matching
-    console.log(match); // Debugging line to see matches
+  const textLower = String(formattedResponse || "").toLowerCase();
 
+  while ((match = regex.exec(textLower)) !== null) {
     const lat = parseFloat(match[1]);
     const lon = parseFloat(match[2]);
-
-    // Now checking against the lowercase, so the input text is converted to lowercase for comparison
-    const label = match[0].toLowerCase();
+    const label = match[0];
     if (label.includes("start point") || label.includes("end point")) {
-      startLatLon.push({ lat, lon });
+      startEnd.push({ lat, lon });
     } else {
       stopLats.push(lat);
       stopLons.push(lon);
     }
   }
 
-  console.log("Start/End:", startLatLon); // Check what's captured for start and end points
-
-  if (startLatLon.length === 0) {
-    console.error("No start or end point found");
-    return null; // or some error handling
+  if (startEnd.length === 0) {
+    console.error("No start or end point found in response.");
+    return null;
   }
 
-  // Ensure that there is at least one startLatLon entry before attempting to destructure
-  const { lat: startLat, lon: startLon } = startLatLon[0] || {
-    lat: undefined,
-    lon: undefined,
-  };
+  const { lat: startLat, lon: startLon } = startEnd[0];
   return { startLat, startLon, stopLats, stopLons };
 }

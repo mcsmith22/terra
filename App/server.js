@@ -14,8 +14,8 @@ const port = 3000;
 app.use(cors()); // Enable CORS for all routes
 app.use(bodyParser.json());
 
-// Replace 'YOUR_OPENAI_API_KEY' with your OpenAI API key
-const OPENAI_API_KEY = "YOUR_OPENAI_API_KEY";
+// Set OPENAI_API_KEY in your environment or replace the placeholder locally (never commit real keys)
+const OPENAI_API_KEY = process.env.OPENAI_API_KEY || "YOUR_OPENAI_API_KEY";
 
 app.post("/generate-trail", async (req, res) => {
   const { prompt } = req.body;
@@ -28,7 +28,7 @@ app.post("/generate-trail", async (req, res) => {
         Authorization: `Bearer ${OPENAI_API_KEY}`,
       },
       body: JSON.stringify({
-        model: "gpt-4", // Make sure to use a model that supports chat
+        model: "gpt-4.1-mini", // Make sure to use a model that supports chat
         messages: [
           {
             role: "system",

@@ -1,13 +1,10 @@
 <!DOCTYPE html>
 <html>
   <head>
-    <title>Address Autocomplete Example</title>
-    <script
-      src="https://maps.googleapis.com/maps/api/js?key=YOUR_MAPS_KEY&libraries=places&callback=initAutocomplete"
-      async
-      defer
-    ></script>
-    <script src="script.js"></script>
+    <title>Trail Generator</title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <script defer src="script.js"></script>
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
@@ -16,32 +13,47 @@
         <img src="walk.png" alt="Walking" class="walk-image" />
       </div>
 
-      <div id="routeMessage" style="display: none">GENERATING ROUTE...</div>
-      
-      <div id="routeResult" style="display: none"></div>
+      <!-- Inline location status + messages -->
+      <div id="locStatus" style="font-size:0.9rem; opacity:0.8; margin:0.5rem 0;">
+        Detecting your location…
+      </div>
+      <div id="routeMessage" style="display:none;">GENERATING ROUTE...</div>
+      <div id="routeResult" style="display:none;"></div>
 
+      <!-- Form -->
       <form id="address-form" class="custom_input">
-        <input
-          id="autocomplete"
-          class="input"
-          placeholder="Location"
-          type="text"
-        />
-        <div class="custom-select">
-          <select id="time-selection">
-            <option value="default">Duration</option>
+        <!-- Vibe input -->
+        <div class="vibe-row" style="margin-bottom: 10px;">
+          <label for="vibe-input" style="display:block; margin-bottom:4px;">Vibe (optional)</label>
+          <input
+            id="vibe-input"
+            type="text"
+            placeholder="e.g., nature, parks, quiet streets, coffee"
+            style="width:100%; padding:10px; border-radius:8px; border:1px solid #ddd;"
+          />
+        </div>
+
+        <!-- Duration select -->
+        <div class="custom-select" style="margin-bottom: 10px;">
+          <label for="time-selection" style="display:block; margin-bottom:4px;">Duration</label>
+          <select id="time-selection" style="width:100%; padding:10px; border-radius:8px; border:1px solid #ddd;">
+            <option value="default">Choose duration</option>
             <option value="5">5 minutes</option>
             <option value="10">10 minutes</option>
+            <option value="15">15 minutes</option>
             <option value="30">30 minutes</option>
+            <option value="45">45 minutes</option>
             <option value="60">60 minutes</option>
+            <option value="75">75 minutes</option>
+            <option value="90">90 minutes</option>
+            <option value="120">120 minutes</option>
           </select>
         </div>
+
         <button type="submit" class="btn">CREATE TRAIL</button>
       </form>
 
-      <div id="warningMessage" style="color: red; margin-top: 10px;">
-        <!-- Warning message will be inserted here -->
-      </div>
+      <div id="warningMessage" style="color:red; margin-top:10px;"></div>
     </div>
   </body>
 </html>

@@ -1,6 +1,7 @@
-// imagelist.h
-#ifndef IMAGELIST_H
-#define IMAGELIST_H
+// assets from Modem Works Terra
+
+#ifndef ASSETS_H
+#define ASSETS_H
 
 #include "images/pending.h"
 #include "images/gotostart.h"
